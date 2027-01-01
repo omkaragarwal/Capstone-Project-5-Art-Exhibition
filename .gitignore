@@ -1,0 +1,11 @@
+# Databricks bundle deployment state
+.bundle/
+
+# Python build output (wheel is rebuilt from source by the bundle artifact)
+src/kalaghar_lib/dist/
+**/__pycache__/
+*.pyc
+
+# stray duplicate of CODEOWNERS (authoring tool could not create an
+# extension-less file; delete CODEOWNERS.py in the workspace UI anytime)
+CODEOWNERS.py

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kalaghar-lib"
+version = "0.1.0"
+description = "Kalaghar Art Exhibition - shared profiling, Delta upsert and standardisation helpers"
+dependencies = []
+
+[tool.setuptools]
+packages = ["kalaghar_lib"]
+
+[tool.databricks.environment]
+environment_version = "6"

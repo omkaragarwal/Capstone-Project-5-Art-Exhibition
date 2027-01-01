@@ -1,0 +1,11 @@
+# CODEOWNERS - pull requests to main request a review from these owners.
+# Single-owner capstone project: the data engineer who owns the pipeline.
+
+# Default owner for everything in the repo
+* @omkaragarwal
+
+# Production-critical paths - always request owner review on PRs touching these
+/databricks.yml @omkaragarwal
+/resources/ @omkaragarwal
+/src/kalaghar_lib/ @omkaragarwal
+/07_governance/ @omkaragarwal

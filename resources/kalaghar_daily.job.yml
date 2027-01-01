@@ -1,0 +1,128 @@
+resources:
+  jobs:
+    kalaghar_daily:
+      name: kalaghar_daily
+
+      description: >-
+        Metadata-driven nightly pipeline: read_config reads ctl.ingest_config and
+        feeds a For Each ingest (concurrency 3) of the ingest_entry notebook; then
+        the SDP ticket pipeline, the kalaghar_lib wheel report, payments
+        primary/fallback with consolidate_status / page_oncall escalation,
+        reconciliation and the five data assertions (run_assertions). Job
+        parameters fail_primary / fail_fallback / fail_assertions force the
+        4.4/6.3 failure demos.
+
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      tags:
+        cost_center: cc-art-2026
+        project: art-exhibition-capstone
+        team: kalaghar
+
+      parameters:
+        - name: fail_primary
+          default: "false"
+        - name: fail_fallback
+          default: "false"
+        - name: fail_assertions
+          default: "false"
+
+      tasks:
+        - task_key: read_config
+          notebook_task:
+            notebook_path: ../04_production/read_config.ipynb
+
+        - task_key: ingest_files
+          depends_on:
+            - task_key: read_config
+          for_each_task:
+            inputs: "{{tasks.read_config.values.sources}}"
+            concurrency: 3
+            task:
+              task_key: ingest_entry
+              notebook_task:
+                notebook_path: ../04_production/ingest_entry.ipynb
+                base_parameters:
+                  source_path: "{{input.source_path}}"
+                  format: "{{input.format}}"
+                  target_table: "{{input.target_table}}"
+                  options: "{{input.options}}"
+                  key_column: "{{input.key_column}}"
+
+        - task_key: run_sdp_pipeline
+          depends_on:
+            - task_key: ingest_files
+          pipeline_task:
+            pipeline_id: ${var.pipeline_id}
+
+        - task_key: kalaghar_report
+          depends_on:
+            - task_key: ingest_files
+          spark_python_task:
+            python_file: ../04_production/scripts/kalaghar_report.py
+          environment_key: kalaghar_env
+
+        - task_key: reconciliation
+          depends_on:
+            - task_key: ingest_files
+            - task_key: run_sdp_pipeline
+          spark_python_task:
+            python_file: ../04_production/scripts/reconciliation.py
+          environment_key: default
+
+        - task_key: payments_primary
+          depends_on:
+            - task_key: ingest_files
+          spark_python_task:
+            python_file: ../04_production/scripts/payments_primary.py
+            parameters:
+              - "{{job.parameters.fail_primary}}"
+          environment_key: default
+
+        - task_key: payments_fallback
+          depends_on:
+            - task_key: ingest_files
+          spark_python_task:
+            python_file: ../04_production/scripts/payments_fallback.py
+            parameters:
+              - "{{job.parameters.fail_fallback}}"
+          environment_key: default
+
+        - task_key: consolidate_status
+          depends_on:
+            - task_key: payments_primary
+            - task_key: payments_fallback
+          run_if: AT_LEAST_ONE_SUCCESS
+          spark_python_task:
+            python_file: ../04_production/scripts/consolidate_status.py
+          environment_key: default
+
+        - task_key: page_oncall
+          depends_on:
+            - task_key: payments_primary
+            - task_key: payments_fallback
+          run_if: ALL_FAILED
+          spark_python_task:
+            python_file: ../04_production/scripts/page_oncall.py
+          environment_key: default
+
+        - task_key: run_assertions
+          depends_on:
+            - task_key: run_sdp_pipeline
+          spark_python_task:
+            python_file: ../06_monitoring/run_assertions.py
+            parameters:
+              - "{{job.parameters.fail_assertions}}"
+          environment_key: default
+
+      environments:
+        - environment_key: default
+          spec:
+            client: "2"
+        - environment_key: kalaghar_env
+          spec:
+            # serverless pattern: install kalaghar_lib from the project source
+            # (the CLI translates this pyproject.toml path to a workspace path;
+            #  the environment version comes from the pyproject)
+            project_environment: ../src/kalaghar_lib/pyproject.toml

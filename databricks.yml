@@ -1,0 +1,42 @@
+bundle:
+  name: kalaghar_art_exhibition
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds raw/clean/mart/ctl
+    default: art_exhibition
+  pipeline_id:
+    description: >-
+      Existing Lakeflow SDP pipeline (03_sdp_ticket_pipeline, source in
+      03_analytics/03_sdp_ticket_pipeline/) that the nightly job refreshes.
+      The pipeline is referenced by id rather than redeployed as a bundle
+      resource: its streaming tables are LIVE state (checkpoints, ownership)
+      and must not be duplicated by a dev deploy.
+    default: 3a3215de-1146-45d8-804b-802aadd37081
+
+artifacts:
+  kalaghar_lib:
+    type: whl
+    path: ./src/kalaghar_lib
+    build: python3 build_whl.py
+
+targets:
+  dev:
+    default: true
+    mode: development
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/agarwalomkar03@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    resources:
+      jobs:
+        kalaghar_daily:
+          # The nightly schedule exists only in prod - dev deploys never compete
+          # with the production run.
+          schedule:
+            quartz_cron_expression: "0 0 2 * * ?"
+            timezone_id: Asia/Kolkata
